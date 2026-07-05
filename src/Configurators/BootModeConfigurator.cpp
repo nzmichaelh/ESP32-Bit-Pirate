@@ -98,6 +98,10 @@ bool BootModeConfigurator::configure() {
         10,
         38400
     };
+    WchSwioConfig wchSwioConfig = {
+        6,
+        state.getSpiCLKPin()
+    };
 
     nvsService.open();
     OneShotBootMode mode = nvsService.consumeOneShotBootMode();
@@ -208,47 +212,56 @@ bool BootModeConfigurator::configure() {
         );
         nvsService.clearOneShotSubGhzRawCdcConfig();
     }
+    if (mode == OneShotBootMode::WchSwio) {
+        nvsService.getOneShotWchSwioConfig(
+            6,
+            state.getSpiCLKPin(),
+            wchSwioConfig.swioPin,
+            wchSwioConfig.powerPin
+        );
+        nvsService.clearOneShotWchSwioConfig();
+    }
     nvsService.close();
+
+    if (mode != OneShotBootMode::None) {
+        showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig, wchSwioConfig);
+    }
 
     switch (mode) {
         case OneShotBootMode::UsbUartBridge:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             UsbUartBridgeAdapter::run(usbUartBridgeConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::FlashromSerprog:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             FlashromSerprogAdapter::run(flashromSerprogConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::AvrDudeBusPirate:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             AvrDudeBusPirateAdapter::run(busPirateAvrdudeConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::Bpio2:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             Bpio2Adapter::run(bpio2Config, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::SumpLogicAnalyzer:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             SumpLogicAnalyzerAdapter::run(sumpLogicAnalyzerConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::OpenOcdBusPirate:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             OpenOcdBusPirateAdapter::run(openOcdBusPirateConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::InfraredToy:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             InfraredToyAdapter::run(infraredToyConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::SubGhzRawCdc:
-            showOneShotBootMode(mode, usbUartBridgeConfig, flashromSerprogConfig, busPirateAvrdudeConfig, bpio2Config, sumpLogicAnalyzerConfig, openOcdBusPirateConfig, infraredToyConfig, subGhzRawCdcConfig);
             SubGhzRawCdcAdapter::run(subGhzRawCdcConfig, deviceInput, hostSerial);
+            return true;
+
+        case OneShotBootMode::WchSwio:
+            WchSwioAdapter::run(wchSwioConfig, deviceInput, hostSerial);
             return true;
 
         case OneShotBootMode::None:
@@ -265,7 +278,8 @@ void BootModeConfigurator::showOneShotBootMode(OneShotBootMode mode,
                                                const SumpLogicAnalyzerConfig& sumpLogicAnalyzerConfig,
                                                const OpenOcdBusPirateConfig& openOcdBusPirateConfig,
                                                const InfraredToyConfig& infraredToyConfig,
-                                               const SubGhzRawCdcConfig& subGhzRawCdcConfig) {
+                                               const SubGhzRawCdcConfig& subGhzRawCdcConfig,
+                                               const WchSwioConfig& wchSwioConfig) {
     switch (mode) {
         case OneShotBootMode::UsbUartBridge:
             deviceView.adapterMode(
@@ -377,6 +391,17 @@ void BootModeConfigurator::showOneShotBootMode(OneShotBootMode mode,
                     "CS GPIO " + std::to_string(subGhzRawCdcConfig.csPin),
                     "GDO0 GPIO " + std::to_string(subGhzRawCdcConfig.gdo0Pin),
                     "Baud " + std::to_string(subGhzRawCdcConfig.baudrate)
+                }
+            );
+            break;
+
+        case OneShotBootMode::WchSwio:
+            deviceView.adapterMode(
+                "WCH SWIO",
+                "WCH single-wire debug",
+                {
+                    "SWIO GPIO " + std::to_string(wchSwioConfig.swioPin),
+                    "Power GPIO " + std::to_string(wchSwioConfig.powerPin)
                 }
             );
             break;
