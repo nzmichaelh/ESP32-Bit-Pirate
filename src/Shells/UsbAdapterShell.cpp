@@ -54,6 +54,10 @@ void UsbAdapterShell::run() {
         rebootBpio2();
         return;
     }
+    if (choice == 8) {
+        rebootWchSwio();
+        return;
+    }
     
     terminalView.println("Exiting USB adapters...\n");
 }
@@ -389,5 +393,30 @@ void UsbAdapterShell::rebootSubGhzRawCdc() {
         "SubGHz Raw CDC CC1101 adapter",
         "The device will expose one CDC serial port with raw SubGHz ASCII commands.",
         "Example: screen /dev/ttyACM0 38400"
+    );
+}
+
+void UsbAdapterShell::rebootWchSwio() {
+    auto forbidden = state.getProtectedPins();
+
+    terminalView.println("\nWCH SWIO adapter GPIOs:");
+    terminalView.println("Exposes a single wire serial debug interface for WCH chips (e.g. CH32V003).");
+    terminalView.println("SWIO is bi-directional; connect target SWIO.");
+    terminalView.println("Power is output; connect target VCC or RST.\n");
+
+    uint8_t swioPin = userInputManager.readValidatedPinNumber("SWD SWIO GPIO", 6, forbidden);
+    forbidden.push_back(swioPin);
+
+    uint8_t powerPin = userInputManager.readValidatedPinNumber("Target Power/Reset GPIO", state.getSpiCLKPin(), forbidden);
+
+    nvsService.open();
+    nvsService.saveOneShotWchSwioConfig(swioPin, powerPin);
+    nvsService.saveOneShotBootMode(OneShotBootMode::WchSwio);
+    nvsService.close();
+
+    rebootIntoAdapter(
+        "WCH SWIO adapter",
+        "The device will expose one CDC serial port for WCH SWIO protocol.",
+        "Use wch-link tools or minichlink on the new CDC serial port."
     );
 }

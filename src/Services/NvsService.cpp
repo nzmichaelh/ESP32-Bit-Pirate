@@ -269,3 +269,18 @@ void NvsService::clearOneShotBpio2Config() {
         preferences.remove(key);
     }
 }
+
+void NvsService::saveOneShotWchSwioConfig(uint8_t swioPin, uint8_t powerPin) {
+    preferences.putUChar("oneshot_wch_sw", swioPin);
+    preferences.putUChar("oneshot_wch_pw", powerPin);
+}
+
+void NvsService::getOneShotWchSwioConfig(uint8_t defaultSwioPin, uint8_t defaultPowerPin, uint8_t& swioPin, uint8_t& powerPin) {
+    swioPin = preferences.getUChar("oneshot_wch_sw", defaultSwioPin);
+    powerPin = preferences.getUChar("oneshot_wch_pw", defaultPowerPin);
+}
+
+void NvsService::clearOneShotWchSwioConfig() {
+    preferences.remove("oneshot_wch_sw");
+    preferences.remove("oneshot_wch_pw");
+}

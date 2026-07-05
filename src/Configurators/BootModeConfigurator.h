@@ -11,6 +11,7 @@
 #include "Adapters/Bpio2Adapter.h"
 #include "Adapters/InfraredToyAdapter.h"
 #include "Adapters/SubGhzRawCdcAdapter.h"
+#include "Adapters/WchSwioAdapter.h"
 #include "Interfaces/IHostSerial.h"
 
 class BootModeConfigurator {
@@ -28,7 +29,8 @@ private:
                              const SumpLogicAnalyzerConfig& sumpLogicAnalyzerConfig,
                              const OpenOcdBusPirateConfig& openOcdBusPirateConfig,
                              const InfraredToyConfig& infraredToyConfig,
-                             const SubGhzRawCdcConfig& subGhzRawCdcConfig);
+                             const SubGhzRawCdcConfig& subGhzRawCdcConfig,
+                             const WchSwioConfig& wchSwioConfig);
 
     IDeviceView& deviceView;
     IInput& deviceInput;

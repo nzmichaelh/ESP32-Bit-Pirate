@@ -21,6 +21,7 @@ enum class OneShotBootMode : uint8_t {
     InfraredToy = 7,
     SubGhzRawCdc = 8,
     Bpio2 = 9,
+    WchSwio = 10,
 };
 
 class NvsService : public INvsService {
@@ -73,6 +74,9 @@ public:
     void saveOneShotBpio2Config(const uint8_t* pins, uint8_t pinCount);
     void getOneShotBpio2Config(const uint8_t* defaultPins, uint8_t* pins, uint8_t pinCount);
     void clearOneShotBpio2Config();
+    void saveOneShotWchSwioConfig(uint8_t swioPin, uint8_t powerPin);
+    void getOneShotWchSwioConfig(uint8_t defaultSwioPin, uint8_t defaultPowerPin, uint8_t& swioPin, uint8_t& powerPin);
+    void clearOneShotWchSwioConfig();
 
 private:
     Preferences preferences;
