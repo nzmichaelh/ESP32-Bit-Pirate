@@ -7,6 +7,8 @@
 #include "soc/gpio_struct.h"
 #include <Arduino.h>
 
+#define ALWAYS_INLINE inline __attribute__((always_inline))
+
 struct WchSwioConfig {
   uint8_t swioPin;
   uint8_t powerPin;
@@ -19,16 +21,20 @@ public:
 
 private:
   static void swio_init(uint8_t pin);
-  static void swio_send_one(uint8_t pin, uint32_t low_cycles, uint32_t high_cycles);
-  static void swio_send_zero(uint8_t pin, uint32_t low_cycles, uint32_t high_cycles);
-  static bool swio_recv_bit(uint8_t pin, uint32_t c_250ns, uint32_t c_500ns);
+  IRAM_ATTR ALWAYS_INLINE static void delay_cycles(uint32_t cycles);
+  IRAM_ATTR ALWAYS_INLINE static void
+  swio_send_one(uint8_t pin, uint32_t low_cycles, uint32_t high_cycles);
+  IRAM_ATTR ALWAYS_INLINE static void
+  swio_send_zero(uint8_t pin, uint32_t low_cycles, uint32_t high_cycles);
+  IRAM_ATTR ALWAYS_INLINE static bool
+  swio_recv_bit(uint8_t pin, uint32_t c_250ns, uint32_t c_500ns);
 
   static void swio_write_reg(uint8_t pin, uint8_t addr, uint32_t val,
                              uint32_t c_250ns, uint32_t c_750ns);
   static uint32_t swio_read_reg(uint8_t pin, uint8_t addr, uint32_t c_250ns,
                                 uint32_t c_500ns, uint32_t c_750ns);
 
-  static uint8_t readByte(IInput &input);
+  static int readByte(IInput &input);
   static void writeByte(uint8_t value);
   static bool inputRequestedReset(IInput &input);
 

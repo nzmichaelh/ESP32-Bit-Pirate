@@ -9,6 +9,8 @@ constexpr uint8_t PROTOCOL_POWER_ON = 'p';
 constexpr uint8_t PROTOCOL_POWER_OFF = 'P';
 constexpr uint8_t PROTOCOL_WRITE_REG = 'w';
 constexpr uint8_t PROTOCOL_READ_REG = 'r';
+constexpr uint8_t PROTOCOL_EXIT = '.';
+
 } // namespace
 
 #define DMDATA0 0x04
@@ -31,22 +33,6 @@ constexpr uint8_t PROTOCOL_READ_REG = 'r';
 #define DMCPBR 0x7C
 #define DMCFGR 0x7D
 #define DMSHDWCFGR 0x7E
-
-#if 0
-#define DisableISR()                                                           \
-  do {                                                                         \
-    XTOS_SET_INTLEVEL(XCHAL_EXCM_LEVEL);                                       \
-    portbenchmarkINTERRUPT_DISABLE();                                          \
-  } while (0)
-#define EnableISR()                                                            \
-  do {                                                                         \
-    portbenchmarkINTERRUPT_RESTORE(0);                                         \
-    XTOS_SET_INTLEVEL(0);                                                      \
-  } while (0)
-#else
-#define DisableISR noInterrupts
-#define EnableISR interrupts
-#endif
 
 void WchSwioAdapter::run(const WchSwioConfig &adapterConfig, IInput &input,
                          IHostSerial &hostSerialRef) {
@@ -91,7 +77,7 @@ void WchSwioAdapter::run(const WchSwioConfig &adapterConfig, IInput &input,
   writeByte(PROTOCOL_START);
 
   while (true) {
-    uint8_t cmd = readByte(input);
+    int cmd = readByte(input);
 
     switch (cmd) {
     case PROTOCOL_TEST:
@@ -118,6 +104,11 @@ void WchSwioAdapter::run(const WchSwioConfig &adapterConfig, IInput &input,
       digitalWrite(config.powerPin, LOW);
       writeByte(PROTOCOL_ACK);
       break;
+
+    case PROTOCOL_EXIT:
+      writeByte(PROTOCOL_ACK);
+      delay(5);
+      return;
 
     case PROTOCOL_WRITE_REG: {
       uint8_t reg = readByte(input);
@@ -146,7 +137,7 @@ void WchSwioAdapter::run(const WchSwioConfig &adapterConfig, IInput &input,
   }
 }
 
-static inline void delayCycles(uint32_t cycles) {
+void WchSwioAdapter::delay_cycles(uint32_t cycles) {
   asm volatile("1:	addi %[cycles], %[cycles], -1\n"
                "	bbci %[cycles], 31, 1b\n"
                : [cycles] "+r"(cycles));
@@ -165,7 +156,7 @@ Normal mode is `2x`:
 34 ~= 6T
 */
 
-constexpr int kT = 5;
+constexpr int kT = 10;
 
 void WchSwioAdapter::swio_init(uint8_t pin) {
   *swioEnableW1tsReg = swioPinMask;
@@ -178,42 +169,42 @@ void WchSwioAdapter::swio_init(uint8_t pin) {
   //  *swioEnableW1tsReg = swioPinMask;
 }
 
-inline void WchSwioAdapter::swio_send_one(uint8_t pin, uint32_t low_cycles,
-                                          uint32_t high_cycles) {
+void WchSwioAdapter::swio_send_one(uint8_t pin, uint32_t low_cycles,
+                                   uint32_t high_cycles) {
   *swioOutW1tcReg = swioPinMask;
-  delayCycles(2 * kT);
+  delay_cycles(kT);
   *swioOutW1tsReg = swioPinMask;
-  delayCycles(4 * kT);
+  delay_cycles(kT);
 }
 
-inline void WchSwioAdapter::swio_send_zero(uint8_t pin, uint32_t low_cycles,
-                                           uint32_t high_cycles) {
+void WchSwioAdapter::swio_send_zero(uint8_t pin, uint32_t low_cycles,
+                                    uint32_t high_cycles) {
   *swioOutW1tcReg = swioPinMask;
-  delayCycles(12 * kT);
+  delay_cycles(4 * kT);
   *swioOutW1tsReg = swioPinMask;
-  delayCycles(2 * kT);
+  delay_cycles(kT);
 }
 
-inline bool WchSwioAdapter::swio_recv_bit(uint8_t pin, uint32_t c_250ns,
-                                          uint32_t c_500ns) {
+bool WchSwioAdapter::swio_recv_bit(uint8_t pin, uint32_t c_250ns,
+                                   uint32_t c_500ns) {
   *swioOutW1tcReg = swioPinMask;
-  delayCycles(2 * kT);
+  delay_cycles(kT);
   *swioEnableW1tcReg = swioPinMask;
   *swioOutW1tsReg = swioPinMask;
 
-  delayCycles(2 * kT);
+  delay_cycles(2 * kT);
   bool val = (*swioInReg & swioPinMask) != 0;
-  delayCycles(4 * kT);
+  delay_cycles(kT);
   while ((*swioInReg & swioPinMask) == 0) {
   }
   *swioEnableW1tsReg = swioPinMask;
-  delayCycles(1 * kT);
+  delay_cycles(kT);
   return val;
 }
 
 void WchSwioAdapter::swio_write_reg(uint8_t pin, uint8_t addr, uint32_t val,
                                     uint32_t c_250ns, uint32_t c_750ns) {
-  DisableISR();
+  noInterrupts();
   // Start bit: 1 (send_one)
   swio_send_one(pin, c_250ns, c_250ns);
 
@@ -242,7 +233,7 @@ void WchSwioAdapter::swio_write_reg(uint8_t pin, uint8_t addr, uint32_t val,
     tempVal <<= 1;
   }
 
-  EnableISR();
+  interrupts();
   // Stop bit / cooldown.
   delayMicroseconds(10);
 }
@@ -250,7 +241,7 @@ void WchSwioAdapter::swio_write_reg(uint8_t pin, uint8_t addr, uint32_t val,
 uint32_t WchSwioAdapter::swio_read_reg(uint8_t pin, uint8_t addr,
                                        uint32_t c_250ns, uint32_t c_500ns,
                                        uint32_t c_750ns) {
-  DisableISR();
+  noInterrupts();
   // Start bit: 1 (send_one)
   swio_send_one(pin, c_250ns, c_250ns);
 
@@ -277,21 +268,20 @@ uint32_t WchSwioAdapter::swio_read_reg(uint8_t pin, uint8_t addr,
     }
   }
 
-  EnableISR();
-
+  interrupts();
   // Stop bit / cooldown
   delayMicroseconds(10);
 
   return val;
 }
 
-uint8_t WchSwioAdapter::readByte(IInput &input) {
+int WchSwioAdapter::readByte(IInput &input) {
   while (hostSerial->available() <= 0) {
     if (inputRequestedReset(input)) {
       ESP.restart();
     }
   }
-  return static_cast<uint8_t>(hostSerial->read());
+  return hostSerial->read();
 }
 
 void WchSwioAdapter::writeByte(uint8_t value) { hostSerial->write(value); }
