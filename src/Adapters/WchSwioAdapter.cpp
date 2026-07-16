@@ -136,18 +136,9 @@ rmt_symbol_word_t WchSwioAdapter::make_swio_symbol(bool bit) {
 }
 
 void WchSwioAdapter::swio_init(uint8_t pin) {
-  if (tx_channel != nullptr) {
-    if (copy_encoder != nullptr) {
-      rmt_del_encoder(copy_encoder);
-      copy_encoder = nullptr;
-    }
-    rmt_del_channel(tx_channel);
-    tx_channel = nullptr;
-  }
-  if (rx_channel != nullptr) {
-    rmt_del_channel(rx_channel);
-    rx_channel = nullptr;
-  }
+  copy_encoder.reset();
+  tx_channel.reset();
+  rx_channel.reset();
 
   rmt_tx_channel_config_t tx_cfg = {
       .gpio_num = (gpio_num_t)pin,
@@ -157,14 +148,18 @@ void WchSwioAdapter::swio_init(uint8_t pin) {
       .trans_queue_depth = 4,
       .flags = {.io_loop_back = 1, .io_od_mode = 1}};
 
-  if (rmt_new_tx_channel(&tx_cfg, &tx_channel) == ESP_OK) {
+  rmt_channel_handle_t tx_chan = nullptr;
+  if (rmt_new_tx_channel(&tx_cfg, &tx_chan) == ESP_OK) {
+    tx_channel.reset(tx_chan);
     rmt_copy_encoder_config_t copy_encoder_cfg = {};
-    if (rmt_new_copy_encoder(&copy_encoder_cfg, &copy_encoder) == ESP_OK) {
-      rmt_enable(tx_channel);
+    rmt_encoder_handle_t encoder = nullptr;
+    if (rmt_new_copy_encoder(&copy_encoder_cfg, &encoder) == ESP_OK) {
+      copy_encoder.reset(encoder);
+      rmt_enable(tx_channel.get());
     }
   }
 
-  if (tx_channel != nullptr && copy_encoder != nullptr) {
+  if (tx_channel && copy_encoder) {
     rmt_symbol_word_t init_symbols[] = {
         {.duration0 = 256, .level0 = 1, .duration1 = 256, .level1 = 1},
         // At least 256 cycles low to reset.
@@ -173,9 +168,9 @@ void WchSwioAdapter::swio_init(uint8_t pin) {
     };
 
     rmt_transmit_config_t transmit_cfg = {.flags = {.eot_level = 1}};
-    rmt_transmit(tx_channel, copy_encoder, init_symbols, sizeof(init_symbols),
-                 &transmit_cfg);
-    rmt_tx_wait_all_done(tx_channel, -1);
+    rmt_transmit(tx_channel.get(), copy_encoder.get(), init_symbols,
+                 sizeof(init_symbols), &transmit_cfg);
+    rmt_tx_wait_all_done(tx_channel.get(), -1);
   }
 
   rmt_rx_channel_config_t rx_cfg = {.gpio_num = (gpio_num_t)pin,
@@ -184,8 +179,10 @@ void WchSwioAdapter::swio_init(uint8_t pin) {
                                     .mem_block_symbols = 64,
                                     .flags = {.io_loop_back = 1}};
 
-  if (rmt_new_rx_channel(&rx_cfg, &rx_channel) == ESP_OK) {
-    rmt_enable(rx_channel);
+  rmt_channel_handle_t rx_chan = nullptr;
+  if (rmt_new_rx_channel(&rx_cfg, &rx_chan) == ESP_OK) {
+    rx_channel.reset(rx_chan);
+    rmt_enable(rx_channel.get());
   }
 }
 
@@ -219,11 +216,11 @@ void WchSwioAdapter::swio_write_reg(uint8_t pin, uint8_t addr, uint32_t val) {
   symbols[idx++] = {
       .duration0 = kStop, .level0 = 1, .duration1 = 1, .level1 = 1};
 
-  if (tx_channel != nullptr && copy_encoder != nullptr) {
+  if (tx_channel && copy_encoder) {
     rmt_transmit_config_t transmit_cfg = {.flags = {.eot_level = 1}};
-    rmt_transmit(tx_channel, copy_encoder, symbols,
+    rmt_transmit(tx_channel.get(), copy_encoder.get(), symbols,
                  idx * sizeof(rmt_symbol_word_t), &transmit_cfg);
-    rmt_tx_wait_all_done(tx_channel, -1);
+    rmt_tx_wait_all_done(tx_channel.get(), -1);
   }
 }
 
@@ -252,26 +249,26 @@ uint32_t WchSwioAdapter::swio_read_reg(uint8_t pin, uint8_t addr) {
       .duration0 = kStop, .level0 = 1, .duration1 = 1, .level1 = 1};
 
   rmt_symbol_word_t rx_buffer[64] = {};
-  if (rx_channel != nullptr) {
+  if (rx_channel) {
     rmt_receive_config_t receive_cfg = {
         .signal_range_min_ns = 0,
         .signal_range_max_ns = 20000, // 20 us timeout to detect EOT
     };
-    rmt_receive(rx_channel, rx_buffer, sizeof(rx_buffer), &receive_cfg);
+    rmt_receive(rx_channel.get(), rx_buffer, sizeof(rx_buffer), &receive_cfg);
   }
 
-  if (tx_channel != nullptr && copy_encoder != nullptr) {
+  if (tx_channel && copy_encoder) {
     rmt_transmit_config_t transmit_cfg = {.flags = {
                                               .eot_level = 1,
                                           }};
-    rmt_transmit(tx_channel, copy_encoder, symbols,
+    rmt_transmit(tx_channel.get(), copy_encoder.get(), symbols,
                  idx * sizeof(rmt_symbol_word_t), &transmit_cfg);
-    rmt_tx_wait_all_done(tx_channel, -1);
+    rmt_tx_wait_all_done(tx_channel.get(), -1);
   }
   // Wait for RMT RX to capture the last bits and detect EOT (20 us timeout)
   delayMicroseconds(25);
-  if (rx_channel != nullptr) {
-    rmt_disable(rx_channel);
+  if (rx_channel) {
+    rmt_disable(rx_channel.get());
   }
 
   uint32_t val = 0;
@@ -293,8 +290,8 @@ uint32_t WchSwioAdapter::swio_read_reg(uint8_t pin, uint8_t addr) {
       }
     }
   }
-  if (rx_channel != nullptr) {
-    rmt_enable(rx_channel);
+  if (rx_channel) {
+    rmt_enable(rx_channel.get());
   }
 
   return val;
